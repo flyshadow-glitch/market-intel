@@ -11,14 +11,19 @@ lives in this repo.
    git clone https://github.com/flyshadow-glitch/market-intel ~/.claude/skills/market-intel
    ```
 2. Install **agent-reach** — the internet-reach layer this skill depends on
-   (RSS, GitHub, Exa search, Jina full-text). **Pin to a released tag** rather than the
+   (Exa search, Jina full-text, YouTube). **Pin to a released tag** rather than the
    moving `main` branch — agent-reach is a third-party CLI with broad shell access, so an
-   unpinned auto-upgrade would pull unreviewed changes onto your machine:
+   unpinned auto-upgrade would pull unreviewed changes onto your machine. It installs with
+   [uv](https://docs.astral.sh/uv/getting-started/installation/):
    ```bash
-   pipx install "git+https://github.com/Panniantong/agent-reach@v1.5.0"   # pin the version
-   agent-reach install --env=auto
-   agent-reach doctor          # confirm channels are live
+   uv tool install https://github.com/Panniantong/Agent-Reach/releases/download/v1.6.3/agent-reach.zip
+   agent-reach setup           # installs the default channels and its agent skill
+   agent-reach doctor --text   # local status; `agent-reach check web --text` runs a live test
    ```
+   Do not install `agent-reach` from PyPI: that is an unrelated project. Coming from 1.5 or
+   earlier, add `--force` to the install command; `setup` then migrates your settings.
+   The commands in `SKILL.md` need 1.6 or later.
+
    Bump the pin deliberately (review the diff first); check the latest tag at
    https://github.com/Panniantong/agent-reach/tags. On a corporate machine, run this past
    your security/Trust team before adopting.

@@ -1,4 +1,7 @@
 import json
+
+import pytest
+
 import state
 
 
@@ -47,12 +50,40 @@ def test_load_seen_missing_file_is_silent(tmp_path, capsys):
     assert capsys.readouterr().err == ""   # first run is normal, no warning
 
 
-def test_load_seen_corrupt_file_warns_and_resets(tmp_path, capsys):
-    (tmp_path / "releases.seen.json").write_text("{not valid json", encoding="utf-8")
-    assert state.load_seen("releases", out_dir=str(tmp_path)) == set()
-    err = capsys.readouterr().err
-    assert "WARNING" in err            # fail loud: corruption is visible,
-    assert "releases.seen.json" in err  # not a silent memory wipe
+def test_damaged_seen_file_is_refused_not_overwritten(tmp_path):
+    out, damaged = str(tmp_path), '["a@1", "b@'
+    f = tmp_path / "releases.seen.json"
+    f.write_text(damaged, encoding="utf-8")
+    for call in (lambda: state.filter_new("releases", ["c@3"], out_dir=out),
+                 lambda: state.mark_seen("releases", ["c@3"], out_dir=out)):
+        with pytest.raises(SystemExit, match="releases.seen.json"):
+            call()
+    assert f.read_text(encoding="utf-8") == damaged
+
+
+def test_damaged_catalyst_file_is_refused_not_overwritten(tmp_path):
+    out, damaged = str(tmp_path), '[{"date": "2026-11-30", "lab'
+    f = tmp_path / "catalysts.json"
+    f.write_text(damaged, encoding="utf-8")
+    for call in (lambda: state.add_catalyst("2026-12-01", "x", out_dir=out),
+                 lambda: state.upcoming_catalysts(out_dir=out, today="2026-08-21")):
+        with pytest.raises(SystemExit, match="catalysts.json"):
+            call()
+    assert f.read_text(encoding="utf-8") == damaged
+
+
+def test_interrupted_write_keeps_previous_memory(tmp_path, monkeypatch):
+    out = str(tmp_path)
+    state.mark_seen("releases", ["a@1"], out_dir=out)
+
+    def partial_dump(data, f, **kwargs):
+        f.write('["a@')
+        raise OSError("disk full")
+
+    monkeypatch.setattr(state.json, "dump", partial_dump)
+    with pytest.raises(OSError):
+        state.mark_seen("releases", ["b@2"], out_dir=out)
+    assert state.load_seen("releases", out_dir=out) == {"a@1"}
 
 
 def test_unknown_kind_raises(tmp_path):
