@@ -104,6 +104,21 @@ def _seen_path(kind: str, out_dir: str | None = None) -> str:
     return os.path.join(out_dir or resolve_output_dir(), _KINDS[kind])
 
 
+def _damaged(path: str, err: Exception) -> SystemExit:
+    """Refuse to go on: treating damaged memory as empty lets the next write
+    replace every earlier entry with only the new ones."""
+    return SystemExit(f"ERROR: {path} exists but could not be read ({err}); nothing "
+                      f"was changed. Repair or remove the file, then run again.")
+
+
+def _write_json(path: str, data) -> None:
+    """Write beside the target, then swap, so an interrupted run can't truncate memory."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, path)
+
+
 def load_seen(kind: str, out_dir: str | None = None) -> set:
     path = _seen_path(kind, out_dir)   # validates kind before the try
     try:
@@ -112,18 +127,11 @@ def load_seen(kind: str, out_dir: str | None = None) -> set:
     except FileNotFoundError:
         return set()   # first run — no memory yet is normal
     except Exception as e:
-        print(
-            f"WARNING: {path} exists but could not be parsed ({e}); "
-            f"treating {kind} memory as empty — this brief may repeat "
-            f"previously reported items",
-            file=sys.stderr,
-        )
-        return set()
+        raise _damaged(path, e) from None
 
 
 def write_seen(kind: str, seen: set, out_dir: str | None = None) -> None:
-    with open(_seen_path(kind, out_dir), "w", encoding="utf-8") as f:
-        json.dump(sorted(seen), f, indent=2)
+    _write_json(_seen_path(kind, out_dir), sorted(seen))
 
 
 def filter_new(kind: str, keys, out_dir: str | None = None) -> list:
@@ -164,14 +172,11 @@ def load_catalysts(out_dir: str | None = None) -> list:
     except FileNotFoundError:
         return []
     except Exception as e:
-        print(f"WARNING: {path} exists but could not be parsed ({e}); treating "
-              f"catalysts as empty", file=sys.stderr)
-        return []
+        raise _damaged(path, e) from None
 
 
 def save_catalysts(items, out_dir: str | None = None) -> None:
-    with open(_catalyst_path(out_dir), "w", encoding="utf-8") as f:
-        json.dump(items, f, indent=2)
+    _write_json(_catalyst_path(out_dir), items)
 
 
 def add_catalyst(date_str: str, label: str, out_dir: str | None = None) -> list:

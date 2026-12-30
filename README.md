@@ -27,11 +27,11 @@ the shipped default works out of the box.
 ```
 config/         the lens — WHAT to watch (topics, Exa queries, RSS feeds, repos)
    ↓
-agent-reach     the reach — fetches from the open internet
-   ├── Exa semantic search   (off-feed signal)
-   ├── RSS publisher feeds   (AdExchanger, Digiday, Recast …)
-   ├── gh                    (GitHub releases + repo discovery)
-   └── Jina full-text        (read the article before writing the so-what)
+the reach       fetches from the open internet
+   ├── agent-reach web search (Exa semantic search, off-feed signal)
+   ├── agent-reach read       (full text via Jina, before writing the so-what)
+   ├── RSS publisher feeds    (fetched by your agent directly)
+   └── gh                     (GitHub releases + repo discovery)
    ↓
 scripts/state.py   the memory — dedupe across weeks + long-term star trend
    ↓
@@ -49,9 +49,9 @@ A generic chat AI can search the web, but it can't remember last week. This skil
 splits the problem into the three things that actually matter:
 
 - **Reach is a solved problem — don't reinvent it.** [agent-reach](https://github.com/Panniantong/agent-reach)
-  already handles RSS, GitHub, semantic search, full-text reading, and the login-gated
-  sources (Reddit, LinkedIn, X, YouTube). The skill uses it instead of shipping its own
-  brittle fetchers.
+  already handles semantic search, full-text reading, YouTube transcripts, and the
+  login-gated sources (Reddit, X, LinkedIn jobs). The skill uses it instead of shipping its
+  own brittle fetchers.
 - **Memory is the differentiator.** agent-reach is stateless. `scripts/state.py` is the
   one deterministic, tested piece: it remembers which releases and discoveries were
   already reported, so a release is surfaced **once** — that is what makes this a *weekly*
@@ -69,8 +69,9 @@ splits the problem into the three things that actually matter:
 # 1. Clone into your agent's skills directory
 git clone https://github.com/flyshadow-glitch/market-intel ~/.claude/skills/market-intel
 
-# 2. Install the reach layer (zero-config core channels)
-agent-reach install --env=auto && agent-reach doctor
+# 2. Install the reach layer (needs uv; zero-config default channels)
+uv tool install https://github.com/Panniantong/Agent-Reach/releases/download/v1.6.3/agent-reach.zip
+agent-reach setup && agent-reach doctor --text
 
 # 3. (optional) gh auth login   # higher GitHub rate limit
 # 4. In your agent: "run market intel"

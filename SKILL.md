@@ -8,8 +8,8 @@ description: Use when the user wants their weekly market-intelligence / industry
 A weekly signal brief for analytics/marketing leaders. Three layers, cleanly split:
 
 - **Reach** — [agent-reach](https://github.com/Panniantong/agent-reach) fetches from the
-  open internet: RSS, GitHub (`gh`), Exa semantic search, Jina full-text, and (optional)
-  Reddit / LinkedIn / X / YouTube. The skill does **not** hand-roll fetchers.
+  open internet: Exa semantic search, Jina full-text, YouTube, and (optional, login needed)
+  Reddit / X. You fetch RSS feeds and call `gh` directly. The skill does **not** hand-roll fetchers.
 - **Memory** — `scripts/state.py` is the one deterministic piece: it remembers which
   releases/discoveries were already reported so nothing surfaces twice, and logs the
   long-term star trend. agent-reach is stateless; this is what makes it a *weekly* product.
@@ -18,9 +18,10 @@ A weekly signal brief for analytics/marketing leaders. Three layers, cleanly spl
 
 ## Prerequisites
 
-- **agent-reach** available in the environment. Its core channels are zero-config
-  (Exa, Jina, `gh`, RSS — no keys, no login). Run `agent-reach doctor --json` first and
-  pick commands by each platform's `active_backend`. If a channel is missing, **degrade
+- **agent-reach 1.6 or later** available in the environment (see `install.md`). Its `web`
+  channel is zero-config (no keys, no login). Every command prints one JSON object; check `ok`
+  and, when it is false, follow `error.hint`. If agent-reach or a channel is missing, use your
+  own web search and fetch tools instead, and **degrade
   gracefully** — gather what you can and say what you couldn't reach. The brief still ships.
 - **You** (the host AI) for synthesis and delivery.
 
@@ -76,21 +77,21 @@ the intake, run with the defaults — the skill must always work out of the box.
 - `voice.local.json` (optional; **gitignored**) → observed house style; overrides the Voice
   defaults. Copy `voice.example.json`.
 
-Run `agent-reach doctor --json` first to see which channels are live; gather only via
-channels reporting `ok` and note any you skipped.
+Run `agent-reach doctor` first to see each channel's status. It reads local state only, so a
+channel can still fail when used: note any you skipped.
 
-**2. Gather via agent-reach.** Compute the recency floor: `cutoff = today − lookback_days`
+**2. Gather.** Compute the recency floor: `cutoff = today − lookback_days`
 (a topic may override the global with its own `lookback_days` — use that wider window for it).
 Then for each topic:
-- **Search (prefer Exa).** If `exa_search` is live: for each `exa_queries` entry →
-  `mcporter call 'exa.web_search_exa(query: "<q>", numResults: <exa_results_per_query>)'`.
+- **Search (prefer Exa).** For each `exa_queries` entry →
+  `agent-reach web search "<q>" --limit <exa_results_per_query>`.
   Exa is semantic — cleaner and catches off-feed signal. **Enforce recency yourself:** Exa
-  ranks by *relevance, not recency*, and the wrapper has **no date parameter**. Read the
-  `Published:` field on each returned result and **drop anything older than `cutoff`**
+  ranks by *relevance, not recency*, and the command has **no date parameter**. Read the
+  `published_at` field on each returned result and **drop anything older than `cutoff`**
   (keep undated results — fail-open, like RSS). That is why `exa_results_per_query` is set
   high (~10): you need a big enough pool that the recent subset still has signal. If a topic
   comes back empty after the date filter, say so — a quiet fortnight is a valid result.
-  **If Exa is off**, fall back to the topic's `gnews` floor: fetch that Google News RSS URL
+  **If Exa search fails**, fall back to the topic's `gnews` floor: fetch that Google News RSS URL
   (noisier — lean harder on the curation lens). Use Exa *or* gnews, not both, to avoid dupes.
 - **`rss`** → fetch each publisher feed; keep entries on/after `cutoff`, discard older ones
   (recirculated old news is not this week's signal).
@@ -106,9 +107,9 @@ For the watchlist:
 - **`discovery_queries`** → `gh search repos "<q>" --sort stars --limit 10` to surface
   new-to-you tools.
 
-Then **read full text of the 2–3 items you'll actually feature** → `curl -s https://r.jina.ai/<url>`.
+Then **read full text of the 2–3 items you'll actually feature** → `agent-reach read <url>`.
 Write the *so what* from the real article, not a snippet. Optional, only if it sharpens a
-point: Reddit / LinkedIn / X for practitioner sentiment; YouTube / podcast transcripts for
+point: Reddit / X for practitioner sentiment; YouTube / podcast transcripts for
 conference or earnings signal.
 
 **3. Apply memory (dedupe).** Build keys and filter through `state.py` — it persists what
@@ -520,7 +521,8 @@ To retarget for a different team, edit `feeds.json` / `watchlist.json` — no co
 
 - **`scripts/state.py` is the only code** and the only thing with tests. It owns the cross-week
   memory: `releases.seen.json`, `discovery.seen.json`, and `history.jsonl` in `output_dir`.
-  Everything else — reaching the internet — is agent-reach; everything smart is your synthesis.
+  If a state file is damaged it stops and changes nothing: tell the user, never start an empty one.
+  Reaching the internet is agent-reach and your own tools; everything smart is your synthesis.
 - Releases are deduped across runs and limited to the last 60 days; repos that ship via git tags
   instead of GitHub Releases (e.g. Meridian) fall back to the latest tag. Discoveries are
   "new to our scans", not high-star repeats.
